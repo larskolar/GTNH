@@ -29,7 +29,10 @@ local function save()
 end
 assert(t.getInventorySize(input),'Input chest missing')
 assert(t.getInventorySize(output),'Output chest missing')
-local w,h=g.maxResolution(); g.setResolution(w,h)
+local mw,mh=g.maxResolution()
+local w=math.min(mw, math.max(60, math.floor(tonumber(args[4]) or 80)))
+local h=math.min(mh, math.max(20, math.floor(tonumber(args[5]) or 25)))
+g.setResolution(w,h)
 assert(w>=60 and h>=20,'Screen resolution too small')
 local bg,muted,green,red=0x10151C,0x8795A5,0x65E6A4,0xFF6868
 local start=computer.uptime(); local lastSave=start; local page=1
@@ -76,7 +79,7 @@ local function draw(blocked)
  if #names==0 then put(3,12,'Waiting for output from your hives...',muted) end
  bar(h-4); put(3,h-3,'5 MIN ROLLING RATE  |  '..(window<300 and 'WARMING UP' or 'LIVE'),muted)
  put(3,h-2,'Page '..page..'/'..pages..'   Left/Right: page   Q: quit',muted)
- put(3,h-1,saveError and 'WARNING: STATISTICS SAVE FAILED' or ('HCS 2.0  |  Input '..input..' > Output '..output..'  |  Runtime '..math.floor((now-start)/60)..' min'),saveError and red or muted)
+ put(3,h-1,saveError and 'WARNING: STATISTICS SAVE FAILED' or ('HCS 2.1  |  Input '..input..' > Output '..output..'  |  Runtime '..math.floor((now-start)/60)..' min'),saveError and red or muted)
 end
 while true do
  local blocked=scan()

@@ -124,13 +124,13 @@ local function draw(blocked)
  col(drones,right,math.max(1,w-10-right),w-9,true,0xB5A4ED)
  bar(graphY)
  put(3,graphY,'PRODUCT HISTORY / LAST 30 COMPLETE MIN',accent,0x26313D)
- local peak=1
+ local peak=0
  for _,n in ipairs(graph) do peak=math.max(peak,n) end
- local graphW=math.min(30,w-9)
+ local graphW=math.min(30,math.floor((w-4)/2))
  for i=1,graphW do
   local n=graph[#graph-graphW+i]
   if n then
-   local height=math.ceil(n/peak*3)
+   local height=math.ceil(n/math.max(1,peak)*3)
    for j=1,height do put(3+(i-1)*2,graphY+4-j,'##',accent) end
   end
  end
@@ -148,7 +148,7 @@ while true do
  repeat
   local e,_,char,code=event.pull(math.max(0,deadline-computer.uptime()),'key_down')
   if e then if char==113 or char==81 then save(); g.setBackground(0); g.setForeground(0xFFFFFF); require('term').clear(); return end
-   if code==203 then page=math.max(1,page-1) elseif code==205 then page=page+1 end
+   if code==203 then page=math.max(1,page-1); lastRotate=computer.uptime() elseif code==205 then page=page+1; lastRotate=computer.uptime() end
   end
  until computer.uptime()>=deadline
 end

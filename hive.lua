@@ -31,11 +31,24 @@ assert(t.getInventorySize(input),'Input chest missing')
 assert(t.getInventorySize(output),'Output chest missing')
 local mw,mh=g.maxResolution()
 local w=math.min(mw, math.max(60, math.floor(tonumber(args[4]) or 80)))
-local h=math.min(mh, math.max(20, math.floor(tonumber(args[5]) or 25)))
+local h=math.min(mh, math.max(26, math.floor(tonumber(args[5]) or 32)))
 g.setResolution(w,h)
-assert(w>=60 and h>=20,'Screen resolution too small')
+assert(w>=60 and h>=26,'Screen resolution too small')
 local bg,muted,green,red=0x10151C,0x8795A5,0x65E6A4,0xFF6868
 local start=computer.uptime(); local lastSave=start; local page=1
+local lastRotate=start
+local graph={}
+local graphStart=start
+local graphCount=0
+local modem=c.isAvailable('modem') and c.modem or nil
+local PORT=4373
+local function isDrone(k)
+ return k:lower():find('beedrone',1,true)~=nil or k:lower():find('bee_drone',1,true)~=nil or (labels[k] or ''):lower():find('drone',1,true)~=nil
+end
+local function digits(n)
+ local s=tostring(math.floor(n+0.5))
+ while true do local v,count=s:gsub('^(-?%d+)(%d%d%d)','%1,%2'); s=v; if count==0 then return s end end
+end
 local function put(x,y,s,col,b)
  if y<1 or y>h or x>w then return end
  g.setBackground(b or bg); g.setForeground(col or accent)
@@ -54,6 +67,7 @@ local function scan()
    if n<item.size then blocked=true end
   end
  end
+ for k,n in pairs(batch) do if not isDrone(k) then graphCount=graphCount+n end end
  history[#history+1]={time=computer.uptime(),items=batch}
  return blocked
 end
@@ -64,22 +78,67 @@ local function draw(blocked)
  for _,e in ipairs(history) do for k,n in pairs(e.items) do r[k]=(r[k] or 0)+n*60/window end end
  local names={}; for k,n in pairs(totals) do names[#names+1]=k; total=total+n; sum=sum+(r[k] or 0) end
  table.sort(names,function(a,b) if (r[a] or 0)==(r[b] or 0) then return a<b end return (r[a] or 0)>(r[b] or 0) end)
- g.setBackground(bg); g.fill(1,1,w,h,' ')
- bar(1); put(3,1,'H I V E   /   C O N T R O L   S Y S T E M',accent,0x26313D)
- put(3,3,sector..' SECTOR',accent); put(math.floor(w*.65),3,blocked and 'OUTPUT BLOCKED' or 'TRANSFER ONLINE',blocked and red or green)
- put(3,5,'ITEMS / MIN',muted); put(math.floor(w*.35),5,'ITEMS / HOUR (EST)',muted); put(math.floor(w*.70),5,'LIFETIME OUTPUT',muted)
- put(3,6,fmt(sum),accent); put(math.floor(w*.35),6,fmt(sum*60),accent); put(math.floor(w*.70),6,total,accent)
- bar(8); local rx=math.floor(w*.55); local tx=math.floor(w*.77)
- put(3,9,'RESOURCE',muted); put(rx,9,'/MIN',muted); put(tx,9,'TOTAL',muted)
- local rows=math.max(1,h-15); local pages=math.max(1,math.ceil(#names/rows)); page=math.min(page,pages)
- for i=(page-1)*rows+1,math.min(page*rows,#names) do
-  local k=names[i]; local y=10+i-(page-1)*rows
-  put(3,y,unicode.sub(labels[k] or k,1,rx-5),accent); put(rx,y,fmt(r[k] or 0),green); put(tx,y,totals[k],accent)
+ local resources,drones={},{}
+ local resourceRate,resourceTotal,droneRate,droneTotal=0,0,0,0
+ for _,k in ipairs(names) do
+  if isDrone(k) then
+   drones[#drones+1]=k; droneRate=droneRate+(r[k] or 0); droneTotal=droneTotal+totals[k]
+  else
+   resources[#resources+1]=k; resourceRate=resourceRate+(r[k] or 0); resourceTotal=resourceTotal+totals[k]
+  end
  end
- if #names==0 then put(3,12,'Waiting for output from your hives...',muted) end
- bar(h-4); put(3,h-3,'5 MIN ROLLING RATE  |  '..(window<300 and 'WARMING UP' or 'LIVE'),muted)
- put(3,h-2,'Page '..page..'/'..pages..'   Left/Right: page   Q: quit',muted)
- put(3,h-1,saveError and 'WARNING: STATISTICS SAVE FAILED' or ('HCS 2.1  |  Input '..input..' > Output '..output..'  |  Runtime '..math.floor((now-start)/60)..' min'),saveError and red or muted)
+ local graphNow=now
+ while graphNow-graphStart>=60 do
+  graph[#graph+1]=graphCount
+  if #graph>30 then table.remove(graph,1) end
+  graphStart=graphStart+60; graphCount=0
+ end
+ g.setBackground(bg); g.fill(1,1,w,h,' ')
+ bar(1); put(3,1,'H I V E  /  C O N T R O L',accent,0x26313D)
+ put(w-7,1,'V3.0',accent,0x26313D)
+ put(3,3,sector..' SECTOR',accent)
+ put(math.max(30,w-20),3,blocked and 'OUTPUT BLOCKED' or 'TRANSFER ONLINE',blocked and red or green)
+ local x2=math.floor(w/3)+1; local x3=math.floor(w*2/3)+1
+ put(3,5,'PRODUCTS / MIN',muted); put(x2,5,'PRODUCTS / H (EST)',muted); put(x3,5,'TOTAL PRODUCTS',muted)
+ put(3,6,fmt(resourceRate),accent); put(x2,6,digits(resourceRate*60),accent); put(x3,6,digits(resourceTotal),accent)
+ bar(8)
+ local split=math.floor(w*.60)
+ local right=split+2
+ local rateX=split-9
+ put(3,9,'RESOURCE OUTPUT',accent); put(rateX,9,'/MIN',muted)
+ put(right,9,'DRONES',0xB5A4ED); put(w-9,9,'TOTAL',muted)
+ local graphY=h-8
+ local rows=math.max(1,graphY-11)
+ local pages=math.max(1,math.ceil(#resources/rows),math.ceil(#drones/rows))
+ if now-lastRotate>=15 then page=page%pages+1; lastRotate=now end
+ page=math.min(page,pages)
+ local function col(list,x,limit,numx,counts,color)
+  for i=(page-1)*rows+1,math.min(page*rows,#list) do
+   local k=list[i]; local y=10+i-(page-1)*rows
+   put(x,y,unicode.sub(labels[k] or k,1,limit),accent)
+   put(numx,y,counts and digits(totals[k]) or fmt(r[k] or 0),color)
+  end
+  if #list==0 then put(x,11,'Waiting...',muted) end
+ end
+ col(resources,3,rateX-4,rateX,false,green)
+ col(drones,right,math.max(1,w-10-right),w-9,true,0xB5A4ED)
+ bar(graphY)
+ put(3,graphY,'PRODUCT HISTORY / LAST 30 COMPLETE MIN',accent,0x26313D)
+ local peak=1
+ for _,n in ipairs(graph) do peak=math.max(peak,n) end
+ local graphW=math.min(30,w-9)
+ for i=1,graphW do
+  local n=graph[#graph-graphW+i]
+  if n then
+   local height=math.ceil(n/peak*3)
+   for j=1,height do put(3+(i-1)*2,graphY+4-j,'##',accent) end
+  end
+ end
+ put(3,graphY+4,'Peak/min: '..digits(peak)..'  |  Drones moved: '..digits(droneTotal)..' ('..fmt(droneRate)..'/m)',muted)
+ bar(h-3)
+ put(3,h-2,'5 MIN RATE | '..(window<300 and 'WARMING UP' or 'LIVE')..' | PAGE '..page..'/'..pages..' | Q: QUIT',muted)
+ put(3,h-1,saveError and 'WARNING: SAVE FAILED' or ('HCS 3.0 | '..input..' > '..output..' | '..(modem and 'NETWORK TX' or 'LOCAL MODE')),saveError and red or muted)
+ if modem then pcall(modem.broadcast,PORT,'HCS3',sector,resourceRate,resourceTotal,droneRate,droneTotal,blocked) end
 end
 while true do
  local blocked=scan()
